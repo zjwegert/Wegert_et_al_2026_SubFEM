@@ -1,6 +1,6 @@
 Scripts for the paper "A discontinuous finite element method for hydroelastic analysis of submerged structures" by Zachary J. Wegert, Oriol Colomés, Michael H. Meylan, Ngamta Thamwattana, Vivien J. Challis:
 
-> Zachary J. Wegert, Oriol Colomés, Michael H. Meylan, Ngamta Thamwattana, and Vivien J. Challis (2026). "A discontinuous finite element method for hydroelastic analysis of submerged structures". [arXiv:...](https://arxiv.org/abs/...).
+> Zachary J. Wegert, Oriol Colomés, Michael H. Meylan, Ngamta Thamwattana, and Vivien J. Challis (2026). "A discontinuous finite element method for hydroelastic analysis of submerged structures". [arXiv:2609.08313 [math.NA]](https://arxiv.org/abs/arXiv.2609.08313).
 
 ## Installation
 The package can be installed using the Julia package manager as follows:

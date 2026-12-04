@@ -237,7 +237,7 @@ end
 
 # Semi-analytic approach from Wegert et al. 2026 (DOI: 10.1016/j.oceaneng.2026.124792)
 function solve_semi_analytic(output_dir,write_output;ω,D,Ib,H,h,L,bc_case,g,modes=100,nx=1000)
-  semianalytic_data = solve_submerged_plate_2d(ω,D,Ib,0,0,0,H,h,L,modes,nx;
+  semianalytic_data = SemiAnalyticWECs.solve_submerged_plate_2d(ω,D,Ib,0,0,0,H,h,L,modes,nx;
     bc_case,return_displacements=write_output,g);
 
   !write_output && return semianalytic_data.R, semianalytic_data.T
@@ -270,4 +270,49 @@ function solve_semi_analytic(output_dir,write_output;ω,D,Ib,H,h,L,bc_case,g,mod
 
   writevtk(Γ_sa,"$output_dir/semianalytic_solution_η",cellfields=["re(η)"=>real(ηh_sa),"im(η)"=>imag(ηh_sa)])
   return semianalytic_data.R, semianalytic_data.T
+end
+
+# Prolong a coarse 1D horizontal plate displacement w_c onto a finer
+# nested FE space R_f across one or more refinement levels.
+
+# Needed because `Gridap.Adaptivity.change_domain` currently only supports
+# full-dimensional triangulations (Dc == Dp), whereas the submerged plate Γ has
+# `Dc = 1` and `Dp = 2`.
+
+# For each fine segment in Γ_f, the function:
+# 1. Finds the enclosing coarse segment in Γ_c containing the fine segment's midpoint.
+# 2. Maps each 1D reference Lagrange node ξf ∈ [0, 1] on the fine segment to its
+#    corresponding reference coordinate ξc ∈ [0, 1] on the parent coarse segment.
+# 3. Evaluates the coarse polynomial using the 1D Lagrangian shape functions and writes
+#    the resulting values into the free and Dirichlet DOF arrays of `R_f`.
+
+# At some point, will replace this with a more general `change_domain` function in Gridap
+function prolong_w(w_c, Γ_c, R_f, Γ_f; order::Int=2)
+  coords_c = collect(get_cell_coordinates(Γ_c))
+  x0_c = [c[1][1] for c in coords_c]
+  x1_c = [c[2][1] for c in coords_c]
+  cell_vals_c = collect(get_cell_dof_values(w_c))
+
+  reffe_1d = ReferenceFE(SEGMENT, lagrangian, Float64, order)
+  shfuncs = get_shapefuns(reffe_1d)
+  ref_nodes = get_node_coordinates(reffe_1d)
+
+  cell_dofs_f = collect(get_cell_dof_ids(R_f))
+  free_vals = zeros(ComplexF64, num_free_dofs(R_f))
+  dir_vals = zeros(ComplexF64, num_dirichlet_dofs(R_f))
+  for (cf, seg) in enumerate(get_cell_coordinates(Γ_f))
+    pa, pb = seg[1][1], seg[2][1]
+    xm = 0.5 * (pa + pb)
+    cc = findfirst(i -> min(x0_c[i], x1_c[i]) - 1e-12 <= xm <= max(x0_c[i], x1_c[i]) + 1e-12, eachindex(coords_c))
+    xa, xb = x0_c[cc], x1_c[cc]
+    dofs_f = cell_dofs_f[cf]
+    vals_c = cell_vals_c[cc]
+    for (loc, ξf) in enumerate(ref_nodes)
+      ξc = VectorValue((pa + ξf[1] * (pb - pa) - xa) / (xb - xa))
+      val = sum(vals_c[j] * shfuncs[j](ξc) for j in eachindex(vals_c))
+      gid = dofs_f[loc]
+      gid > 0 ? (free_vals[gid] = val) : (dir_vals[-gid] = val)
+    end
+  end
+  return FEFunction(R_f, free_vals, dir_vals)
 end
